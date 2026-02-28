@@ -1,162 +1,127 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'screens/notes_screen.dart';
+import 'screens/movies_screen.dart';
 
 void main() {
   runApp(MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
+  @override
+  _MyAppState createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  bool _isDarkMode = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _isDarkMode = prefs.getBool('isDarkMode') ?? false;
+    });
+  }
+
+  Future<void> _toggleTheme(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isDarkMode', value);
+    setState(() {
+      _isDarkMode = value;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Заметки',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
+      title: 'Заметки и фильмы',
+      theme: ThemeData.light().copyWith(
+        primaryColor: Colors.blue,
+        appBarTheme: AppBarTheme(
+          backgroundColor: Colors.blue,
+          foregroundColor: Colors.white,
+        ),
       ),
-      home: NotesPage(),
+      darkTheme: ThemeData.dark().copyWith(
+        primaryColor: Colors.blue[800],
+        appBarTheme: AppBarTheme(
+          backgroundColor: Colors.blue[900],
+          foregroundColor: Colors.white,
+        ),
+      ),
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      home: MainScreen(
+        isDarkMode: _isDarkMode,
+        onThemeToggle: _toggleTheme,
+      ),
     );
   }
 }
 
-class NotesPage extends StatefulWidget {
+class MainScreen extends StatefulWidget {
+  final bool isDarkMode;
+  final Function(bool) onThemeToggle;
+
+  MainScreen({
+    required this.isDarkMode,
+    required this.onThemeToggle,
+  });
+
   @override
-  _NotesPageState createState() => _NotesPageState();
+  _MainScreenState createState() => _MainScreenState();
 }
 
-class _NotesPageState extends State<NotesPage> {
-  final TextEditingController _noteController = TextEditingController();
-  List<String> notes = [];
+class _MainScreenState extends State<MainScreen> {
+  int _selectedIndex = 0;
+
+  final List<Widget> _screens = [
+    NotesScreen(),
+    MoviesScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Мои заметки'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _noteController,
-                    decoration: InputDecoration(
-                      hintText: 'Введите заметку...',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 10),
-                ElevatedButton(
-                  onPressed: _addNote,
-                  child: Text('Сохранить'),
-                ),
-              ],
-            ),
-            SizedBox(height: 20),
-            Expanded(
-              child: ListView.builder(
-                itemCount: notes.length,
-                itemBuilder: (context, index) {
-                  return Card(
-                    child: ListTile(
-                      title: Text(notes[index]),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.edit, color: Colors.blue),
-                            onPressed: () => _editNote(index),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => _deleteNote(index),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+        title: Text('Заметки и фильмы'),
+        actions: [
+          Row(
+            children: [
+              Icon(Icons.light_mode),
+              Switch(
+                value: widget.isDarkMode,
+                onChanged: widget.onThemeToggle,
+                activeColor: Colors.white,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _addNote() {
-    if (_noteController.text.isNotEmpty) {
-      setState(() {
-        notes.add(_noteController.text);
-        _noteController.clear();
-      });
-    }
-  }
-
-  void _deleteNote(int index) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('Удаление заметки'),
-          content: Text('Вы уверены, что хотите удалить эту заметку?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  notes.removeAt(index);
-                });
-                Navigator.pop(context);
-              },
-              child: Text('Удалить', style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _editNote(int index) {
-    _noteController.text = notes[index];
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('Редактировать заметку'),
-          content: TextField(
-            controller: _noteController,
-            decoration: InputDecoration(
-              hintText: 'Измените текст...',
-            ),
+              Icon(Icons.dark_mode),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                _noteController.clear();
-                Navigator.pop(context);
-              },
-              child: Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  notes[index] = _noteController.text;
-                  _noteController.clear();
-                });
-                Navigator.pop(context);
-              },
-              child: Text('Сохранить'),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
+      body: _screens[_selectedIndex],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        items: [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.note),
+            label: 'Заметки',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.movie),
+            label: 'Фильмы',
+          ),
+        ],
+      ),
     );
   }
 }
